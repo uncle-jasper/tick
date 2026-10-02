@@ -102,6 +102,8 @@ p{margin:0 0 12px}
 .goal.wait{min-height:0;padding:18px;color:var(--dim);border-style:dashed;cursor:default}
 .goal.fail .box{color:var(--red)}
 .goal.chk{min-height:84px}
+.missbar{color:var(--dim);font-size:12px;margin-bottom:14px}
+.missbar b{color:var(--fg);font-weight:400}
 
 /* sheet */
 #sheet{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 18px 40px;z-index:5}
@@ -126,6 +128,30 @@ input,select{width:100%;background:transparent;color:var(--fg);border:1px solid 
 #msg.bad{color:var(--red)}
 .goal.fail .bar i{background:var(--red)}
 #sheet[data-kind=limit] .no-avoid{display:none}
+
+/* compact layout: auto-detected for mouse/trackpad devices (Mac, PC, Linux laptop).
+   row sizes in the base rules above stay as they are, sized for a touch tap on a phone. */
+@media (hover:hover) and (pointer:fine){
+#app{padding:14px 18px 60px}
+.brand{margin-bottom:10px}
+.top{margin-bottom:16px}
+.goal{min-height:0;padding:12px 16px 11px;margin-bottom:8px}
+.goal.chk{min-height:0}
+.g-name{font-size:15px}
+.g-meta{font-size:12px}
+.g-clock{font-size:20px;margin:6px 0 0}
+.g-total{margin-top:6px}
+.g-note{margin-top:4px}
+.bar{margin-top:4px}
+.grow,.gedit{padding:8px 0}
+.mv{width:36px;height:36px;font-size:14px}
+.dr{padding:8px 0}
+.ses{padding:3px 0}
+.sec{padding:10px 0 12px}
+.cell{min-height:40px}
+.calhead{margin-bottom:8px}
+.btns{gap:10px 16px;margin-top:16px}
+}
 </style>
 </head>
 <body>
@@ -381,8 +407,12 @@ function syncBtn(){return D.refresh?'<button class="link syncline" data-act="syn
 function viewToday(){
   const gs=goalsList();
   if(!gs.length)return `<p class="dim">no goals yet.</p><button class="link" data-act="newgoal">+ add a goal</button><div class="foot">${syncBtn()}</div>`;
-  const tdy=today();
-  return gs.map(g=>g.created>tdy
+  const tdy=today(),y=addDays(tdy,-1);
+  const missed=gs.filter(g=>dayResult(g,y)==='miss');
+  const missSet=new Set(missed.map(g=>g.id));
+  const banner=missed.length?`<div class="missbar">missed yesterday: ${missed.map(g=>`<b>${esc(g.name)}</b>`).join(', ')}</div>`:'';
+  const ordered=gs.slice().sort((a,b)=>(missSet.has(b.id)?1:0)-(missSet.has(a.id)?1:0));
+  return banner+ordered.map(g=>g.created>tdy
     ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
     :isMark(g)
     ?`<button class="goal chk" data-act="chktoday" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-note"></div></button>`
