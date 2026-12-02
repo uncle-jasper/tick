@@ -49,6 +49,8 @@ weeks run Monday to Sunday. the day rolls over at local midnight. changing a goa
 
 **today order:** goals due today sit on top, with anything missed yesterday first. below an *off today* line, dimmed: goals not scheduled today, goals that haven't started yet, *until* rules already unlocked, and weekly goals already met on earlier days this week (they come back up on Monday).
 
+**notes:** any goal can carry a note in markdown (tips, a routine, links, including `obsidian://` links to your vault). write it in goals → tap the goal → *note*. a goal with a note shows a small ¶ on its today card and in the goals list; tap the ¶ to read it. notes sync and are included in backups.
+
 **start date:** a new goal starts today by default. use *tomorrow* (or pick a date) to leave today out. until then it shows as a dim "starts ..." row and doesn't count anywhere.
 
 **level-up prompt:** after 3 weeks in a row of success on a timer or limit goal, tick asks whether to raise the goal (or lower the limit) by about 10%. yes takes effect tomorrow. no means it asks again in 3 weeks. it never interrupts a running timer.

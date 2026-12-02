@@ -22,7 +22,7 @@
 html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;-webkit-text-size-adjust:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid var(--dim);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px solid var(--dim);outline-offset:2px}
 #app{max-width:480px;margin:0 auto;padding:20px 18px 80px}
 .brand{font-size:12px;color:var(--dim);margin-bottom:16px}
 .brand b{color:var(--fg);font-weight:500;font-size:15px}
@@ -108,6 +108,21 @@ p{margin:0 0 12px}
 .offsep{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:12px;margin:30px 0 16px}
 .offsep::before,.offsep::after{content:'';flex:1;border-top:1px solid var(--faint)}
 .offlist .goal,.offlist .strip{opacity:.55}
+textarea{resize:vertical;min-height:120px;line-height:1.5;font-size:15px}
+.nt{display:inline-block;padding:8px 10px;margin:-8px -10px -8px -4px;color:var(--dim);font-size:.85em;font-weight:400;cursor:pointer}
+.nt:hover{color:var(--fg)}
+.md{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}
+.md h3,.md h4,.md h5{font-weight:500;margin:20px 0 8px}
+.md h3{font-size:16px}.md h4{font-size:14px}.md h5{font-size:13px;color:var(--dim)}
+.md p{margin:0 0 12px}
+.md ul,.md ol{margin:0 0 12px;padding-left:22px}
+.md li.sub{margin-left:18px}
+.md li.task{list-style:none;margin-left:-18px}
+.md a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.md code{background:var(--faint);padding:1px 5px;border-radius:2px;font-size:13px}
+.md blockquote{margin:0 0 8px;padding-left:12px;border-left:2px solid var(--line);color:var(--dim)}
+.md hr{border:0;border-top:1px solid var(--faint);margin:16px 0}
 .pair{margin-bottom:18px}
 .pair>.goal{margin-bottom:0;border-bottom:0}
 .strip{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;padding:10px 18px;border:1px solid var(--faint);border-top:1px dashed var(--line);font-size:13px;color:var(--dim);text-align:left;user-select:none;-webkit-user-select:none;touch-action:manipulation}
@@ -126,7 +141,7 @@ p{margin:0 0 12px}
 #sheet .in{max-width:480px;margin:0 auto}
 h2{font-size:14px;font-weight:500;margin:0 0 20px}
 label{display:block;color:var(--dim);font-size:12px;margin:18px 0 6px}
-input,select{width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:2px;padding:10px;font:inherit;font-size:16px}
+input,select,textarea{width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:2px;padding:10px;font:inherit;font-size:16px}
 .days{display:flex;gap:6px}
 .day{flex:1;text-align:center;border:1px solid var(--faint);padding:9px 0;color:var(--dim);font-size:12px}
 .day.on{color:var(--fg);border-color:#666}
@@ -190,6 +205,8 @@ const REDIRECT=location.origin+location.pathname;
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const p2=n=>String(n).padStart(2,'0');
+const hasNote=g=>!!(g&&typeof g.note==='string'&&g.note.trim());
+const nt=g=>hasNote(g)?` <span class="nt" data-act="note" data-g="${g.id}" aria-label="note">\u00B6</span>`:'';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dk=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());};
 const today=()=>dk(Date.now());
@@ -449,13 +466,13 @@ function viewToday(){
     if(ut&&ut.on&&ordered.includes(u)){(strips[u.id]||(strips[u.id]=[])).push(r);attached.add(r.id);}}
   const rest=ordered.filter(g=>!attached.has(g.id));
   const due=rest.filter(isDue),off=rest.filter(g=>!isDue(g));
-  const strip=r=>`<button class="strip" data-act="chktoday" data-g="${r.id}"><span><span class="s-name">\u2514 ${esc(r.name)}</span> <span class="s-st"></span></span><span class="s-meta"></span></button>`;
+  const strip=r=>`<button class="strip" data-act="chktoday" data-g="${r.id}"><span><span class="s-name">\u2514 ${esc(r.name)}${nt(r)}</span> <span class="s-st"></span></span><span class="s-meta"></span></button>`;
   const unit=g=>strips[g.id]?`<div class="pair">${card(g)}${strips[g.id].map(strip).join('')}</div>`:card(g);
   const card=g=>g.created>tdy
-    ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
+    ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}${nt(g)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
     :isMark(g)
-    ?`<button class="goal chk" data-act="chktoday" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-note"></div></button>`
-    :`<button class="goal" data-act="toggle" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-clock"></div><div class="g-total"></div><div class="bar"><i></i></div></button>`;
+    ?`<button class="goal chk" data-act="chktoday" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}${nt(g)}</span><span class="g-meta"></span></div><div class="g-note"></div></button>`
+    :`<button class="goal" data-act="toggle" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}${nt(g)}</span><span class="g-meta"></span></div><div class="g-clock"></div><div class="g-total"></div><div class="bar"><i></i></div></button>`;
   return banner+due.map(unit).join('')
     +(off.length?`<div class="offsep">off today</div><div class="offlist">${off.map(unit).join('')}</div>`:'')
     +`<div class="foot"><button class="link" data-act="newgoal">+ goal</button></div><div class="foot" style="margin-top:8px">${syncBtn()}</div>`;
@@ -507,7 +524,7 @@ function viewGoals(){
       :g.kind==='check'?(e.times?'check off '+e.times+'x a week':'check off '+daysLabel(e.days))
       :e.times?(e.minutes?e.minutes+'m on ':'')+e.times+' days a week'
       :e.minutes?e.minutes+'m '+(e.pool?'total across ':'each ')+daysLabel(e.days):'tracked only';
-    return `<div class="grow"><button class="gedit" data-act="editgoal" data-g="${g.id}"><span>${esc(g.name)}</span><span class="dim small">${sum}${g.created>today()?' \u00B7 starts '+dLabel(g.created):''}</span></button><button class="mv" data-act="up" data-g="${g.id}"${i===0?' disabled':''} aria-label="move up">\u2191</button><button class="mv" data-act="down" data-g="${g.id}"${i===gl.length-1?' disabled':''} aria-label="move down">\u2193</button></div>`;
+    return `<div class="grow"><button class="gedit" data-act="editgoal" data-g="${g.id}"><span>${esc(g.name)}${nt(g)}</span><span class="dim small">${sum}${g.created>today()?' \u00B7 starts '+dLabel(g.created):''}</span></button><button class="mv" data-act="up" data-g="${g.id}"${i===0?' disabled':''} aria-label="move up">\u2191</button><button class="mv" data-act="down" data-g="${g.id}"${i===gl.length-1?' disabled':''} aria-label="move down">\u2193</button></div>`;
   }).join('');
   const gone=historyGoals().filter(isRetired);
   const retiredHtml=gone.length?`<div class="sec"><div class="dim small" style="margin-bottom:6px">retired</div>${gone.map(g=>{const o=(g.off||[]).find(x=>!x.to);
@@ -583,6 +600,44 @@ function tick(){
   paint();
 }
 
+/* ---------- notes: a small markdown renderer (escapes everything first, then adds a safe subset) ---------- */
+function md(src){
+  const keep=[],tok=h=>'\u0000'+(keep.push(h)-1)+'\u0000';
+  const link=(u,x)=>/^\s*(javascript|data|vbscript):/i.test(u)?x:`<a href="${u}"${/^https?:/i.test(u)?' target="_blank" rel="noopener"':''}>${x}</a>`;
+  const inl=t=>{
+    t=esc(t).replace(/`([^`]+)`/g,(_,c)=>tok('<code>'+c+'</code>'))
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(_,x,u)=>tok(link(u,x)))
+      .replace(/(^|[\s(])([a-z][a-z0-9+.-]*:\/\/[^\s<)]+)/gi,(_,p,u)=>p+tok(link(u,u)))
+      .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<b>$1</b>')
+      .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g,'$1<i>$2</i>').replace(/(^|[^_\w])_(?!\s)(.+?)_(?!\w)/g,'$1<i>$2</i>')
+      .replace(/~~(.+?)~~/g,'<s>$1</s>');
+    return t.replace(/\u0000(\d+)\u0000/g,(_,i)=>keep[i]);
+  };
+  let out='',para=[],list=null;
+  const flush=()=>{if(para.length){out+='<p>'+para.map(inl).join('<br>')+'</p>';para=[];}};
+  const close=()=>{if(list){out+='</'+list+'>';list=null;}};
+  for(const line of String(src||'').replace(/\r\n?/g,'\n').split('\n')){
+    let m;
+    if(!line.trim()){flush();close();continue;}
+    if((m=line.match(/^(#{1,6})\s+(.*)$/))){flush();close();const n=Math.min(3,m[1].length);out+=`<h${n+2}>${inl(m[2])}</h${n+2}>`;continue;}
+    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)){flush();close();out+='<hr>';continue;}
+    if((m=line.match(/^\s*>\s?(.*)$/))){flush();close();out+=`<blockquote>${inl(m[1])}</blockquote>`;continue;}
+    if((m=line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/))){
+      flush();const type=/\d/.test(m[2])?'ol':'ul';if(list!==type){close();out+='<'+type+'>';list=type;}
+      let body=m[3],cb='';const c=body.match(/^\[( |x|X)\]\s+(.*)$/);
+      if(c){cb=c[1]===' '?'\u2610 ':'\u2611 ';body=c[2];}
+      out+=`<li${m[1].length>=2?' class="sub"':''}${c?' class="task"':''}>${cb}${inl(body)}</li>`;continue;
+    }
+    close();para.push(line);
+  }
+  flush();close();return out;
+}
+const setNote=(g,n)=>{if(n)g.note=n;else delete g.note;};
+function noteSheet(id){
+  const g=S.goals[id];if(!g)return;
+  openSheet(`<h2>${esc(g.name)}</h2><div class="md">${md(g.note)}</div><div class="btns"><button data-act="editgoal" data-g="${g.id}">edit</button><button data-act="close">close</button></div>`);
+}
+
 /* ---------- sheets ---------- */
 const sheet=$('#sheet');
 const openSheet=h=>{sheetIsDay=false;sheet.innerHTML='<div class="in">'+h+'</div>';sheet.hidden=false;sheet.scrollTop=0;};
@@ -607,6 +662,7 @@ ${g?'':`<label>type</label><div class="modes"><button class="kopt on" data-act="
 <div class="modes mg-check"><button class="opt${mode==='count'?'':' on'}" data-act="modetog" data-m="each">set days</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x times a week</button></div>
 <p class="dim small" id="mode-help" style="margin-top:8px">${kind==='check'&&mode!=='count'?MODE_HELP.set:MODE_HELP[mode]}</p>
 <div class="only-count"><label for="g-times">times per week</label><input id="g-times" type="number" inputmode="numeric" min="1" max="7" value="${e.times||3}"></div></div>
+<label for="g-note">note <span class="dim">\u00B7 markdown, optional</span></label><textarea id="g-note" rows="6" autocapitalize="sentences" placeholder="tips, a routine, or a link like obsidian://open?vault=\u2026">${g&&g.note?esc(g.note):''}</textarea>
 ${canMove?`<label for="g-start">starts</label><input id="g-start" type="date" min="${t0}" value="${startVal}"><p class="dim small" style="margin-top:8px"><button class="link" data-act="startset" data-o="0">today</button> &nbsp; <button class="link" data-act="startset" data-o="1">tomorrow</button> &nbsp; pick tomorrow to leave today out.</p>`:''}
 ${g&&!canMove?'<p class="dim small" style="margin-top:14px">changes apply from today. past days keep the old settings.</p>':''}
 <div class="err"></div>
@@ -695,6 +751,7 @@ const H={
   },
   newgoal(){goalSheet(null);},
   editgoal(a){goalSheet(a.dataset.g);},
+  note(a){noteSheet(a.dataset.g);},
   daytog(a){a.classList.toggle('on');},
   untildays(a){const ds=a.dataset.d.split(',').map(Number);sheet.querySelectorAll('.day').forEach(b=>b.classList.toggle('on',ds.includes(+b.dataset.d)));$('#until-days').hidden=true;},
   untilno(){$('#until-days').hidden=true;},
@@ -795,16 +852,17 @@ const H={
     if(kind==='check'||kind==='avoid')minutes=0;
     const ue=$('#g-until'),until=kind==='avoid'&&ue&&ue.value&&S.goals[ue.value]?ue.value:'';
     const ent=f=>({from:f,minutes,days,pool,times,...(until?{until}:{})});
+    const nEl=$('#g-note'),note=nEl?nEl.value.replace(/\s+$/,''):'';
     const stEl=$('#g-start');let start=t;
     if(stEl){start=stEl.value;if(!ISO.test(start)||start<t)return sheetErr('pick today or a later date');}
-    if(!g){const id='g'+rid();S.goals[id]={id,name,kind,created:start,order:now,history:[ent(start)],updatedAt:now};}
+    if(!g){const id='g'+rid();S.goals[id]={id,name,kind,created:start,order:now,history:[ent(start)],updatedAt:now,...(note?{note}:{})};}
     else if(g.created>=t){   // hasn't started yet (or starts today): the whole setup can change freely
-      g.name=name;g.created=start;g.history=[ent(start)];g.updatedAt=Math.max(now,g.updatedAt+1);
+      g.name=name;setNote(g,note);g.created=start;g.history=[ent(start)];g.updatedAt=Math.max(now,g.updatedAt+1);
     }
     else{
       const cur=entryFor(g,t)||{days:[]};
       const same=cur.minutes===minutes&&!!cur.pool===pool&&(cur.times||0)===times&&(cur.until||'')===until&&[...cur.days].sort().join()===[...days].sort().join();
-      g.name=name;
+      g.name=name;setNote(g,note);
       if(!same)g.history=g.history.filter(h=>h.from<t).concat(ent(t));
       g.updatedAt=Math.max(now,g.updatedAt+1);
     }
@@ -915,7 +973,7 @@ function cleanBackup(o){       // keep only well-formed entries
   for(const g of Object.values(o.goals||{})){
     if(g&&typeof g.id==='string'&&typeof g.name==='string'&&ISO.test(g.created||'')&&Array.isArray(g.history)&&g.history.length
        &&g.history.every(x=>x&&ISO.test(x.from||'')&&Array.isArray(x.days)&&Number.isFinite(x.minutes)))
-      out.goals[g.id]={...g,order:+g.order||0,updatedAt:+g.updatedAt||0,off:Array.isArray(g.off)?g.off.filter(o=>o&&ISO.test(o.from||'')&&(!o.to||ISO.test(o.to))):[]};
+      out.goals[g.id]={...g,note:typeof g.note==='string'&&g.note?g.note:undefined,order:+g.order||0,updatedAt:+g.updatedAt||0,off:Array.isArray(g.off)?g.off.filter(o=>o&&ISO.test(o.from||'')&&(!o.to||ISO.test(o.to))):[]};
     else out.skipped++;
   }
   for(const s of Object.values(o.sessions||{})){
