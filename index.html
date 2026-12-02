@@ -416,7 +416,12 @@ function viewToday(){
   const missSet=new Set(missed.map(g=>g.id));
   const banner=missed.length?`<div class="missbar">missed yesterday: ${missed.map(g=>`<b>${esc(g.name)}</b>`).join(', ')}</div>`:'';
   const ordered=gs.slice().sort((a,b)=>(missSet.has(b.id)?1:0)-(missSet.has(a.id)?1:0));
-  const isDue=g=>{const tg=targetFor(g,tdy);return!!(tg&&tg.on);};   // scheduled for today (not-yet-started goals aren't)
+  // due = scheduled for today (not-yet-started goals aren't), and not a weekly goal already met before today
+  const isDue=g=>{const tg=targetFor(g,tdy);if(!tg||!tg.on)return false;
+    const st=status(g,tdy);if(!st)return false;
+    if(st.count&&st.met&&!st.dayHit)return false;                        // x-a-week: quota reached on earlier days
+    if(st.pool&&st.tgt&&st.cum-st.day>=st.tgt*60000)return false;        // week total: reached on earlier days
+    return true;};
   const due=ordered.filter(isDue),off=ordered.filter(g=>!isDue(g));
   const card=g=>g.created>tdy
     ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
