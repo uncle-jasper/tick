@@ -78,6 +78,8 @@ p{margin:0 0 12px}
 .opt.on,.kopt.on{color:var(--fg);border-color:#666}
 #sheet[data-kind=check] .only-timer,#sheet[data-kind=avoid] .only-timer{display:none}
 #sheet[data-kind=avoid] .no-avoid{display:none}
+.only-avoid{display:none}
+#sheet[data-kind=avoid] .only-avoid{display:block}
 #sheet[data-kind=check] .mg-timer,#sheet[data-kind=avoid] .mg-timer{display:none}
 #sheet:not([data-kind=check]) .mg-check{display:none}
 .only-count{display:none}
@@ -217,7 +219,7 @@ const prune=()=>{idxDirty=true;ver++;const cut=Date.now()-S.meta.keepDays*864e5,
 /* ---------- goal targets (versioned by date, so changing a target never rewrites history) ---------- */
 const entryFor=(g,d)=>{let e=null;for(const h of g.history)if(h.from<=d)e=h;return e;};
 const targetFor=(g,d)=>{if(d<g.created)return null;for(const o of g.off||[])if(d>=o.from&&(!o.to||d<=o.to))return null;const e=entryFor(g,d);if(!e)return null;
-  return{minutes:e.minutes,days:e.days,pool:!!e.pool,times:e.times||0,on:e.days.includes(parseD(d).getDay())};};
+  return{minutes:e.minutes,days:e.days,pool:!!e.pool,times:e.times||0,until:e.until||'',on:e.days.includes(parseD(d).getDay())};};
 const weekStart=d=>addDays(d,-((parseD(d).getDay()+6)%7));   // weeks run mon-sun
 const daysLabel=days=>{const k=[...days].sort().join('');
   if(k==='0123456')return 'daily';if(k==='12345')return 'weekdays';if(k==='06')return 'weekends';
@@ -251,7 +253,7 @@ function dayMs(gid,d){
 const counts=(g,d,tg)=>g.kind==='check'?isDone(g.id,d):dayMs(g.id,d)>=Math.max(1,tg.minutes)*60000;
 function status(g,d){
   const tg=targetFor(g,d);if(!tg)return null;
-  if(g.kind==='avoid')return{tg,tgt:0,day:0,cum:0,pool:false,avoid:true,failed:isDone(g.id,d),met:false};
+  if(g.kind==='avoid'){const u=gateOf(tg,d);return{tg,tgt:0,day:0,cum:0,pool:false,avoid:true,failed:isDone(g.id,d),gate:u,unlocked:!!(u&&gateDone(u,d)),met:false};}
   if(tg.times>0){
     const ws=weekStart(d);let hits=0;
     for(let i=0;i<7;i++){const wd=addDays(ws,i);if(wd>d)break;if(wd>=g.created&&counts(g,wd,tg))hits++;}
@@ -268,6 +270,14 @@ function status(g,d){
   const ws=weekStart(d);let cum=0,last=null;
   for(let i=0;i<7;i++){const wd=addDays(ws,i);if(tg.days.includes(parseD(wd).getDay())){last=wd;if(wd<=d)cum+=dayMs(g.id,wd);}}
   return{tg,tgt,day,cum,pool:true,last,met:cum>=tgt*60000};
+}
+
+/* avoid goals can be "until" another goal: the rule holds only until that goal is done for the day. */
+const gateOf=(tg,d)=>{const u=tg.until&&S.goals[tg.until];return u&&!u.deleted&&(u.kind==='check'||!u.kind||u.kind==='timer')&&targetFor(u,d)?u:null;};
+function gateDone(u,d){
+  if(u.kind==='check')return isDone(u.id,d);
+  const e=entryFor(u,d),ms=dayMs(u.id,d);                       // timer: the day's target if it has one, else any time logged
+  return e&&e.minutes>0&&!e.pool?ms>=e.minutes*60000:ms>0;
 }
 
 /* consecutive successes. each-day goals count scheduled days (unscheduled days are skipped);
@@ -322,7 +332,7 @@ const streakText=g=>{const s=streakOf(g);return s.n>=2?s.n+' '+s.unit+'s in a ro
 function dayResult(g,d){
   const t=today(),st=status(g,d);if(!st)return 'none';
   const past=d<t;
-  if(st.avoid)return st.failed?'miss':(!st.tg.on?'none':(past?'ok':'pending'));
+  if(st.avoid)return st.failed?'miss':(!st.tg.on?'none':(past||st.unlocked?'ok':'pending'));
   if(st.limit!==undefined){if(st.over)return 'miss';return st.limit?(past?'ok':'pending'):'none';}
   if(st.count){
     if(st.dayHit)return 'ok';
@@ -337,7 +347,7 @@ function dayLine(g,d){
   const t=today(),st=status(g,d);if(!st)return '';
   const r=dayResult(g,d),mk=r==='ok'?' <b class="ok">\u2713</b>':r==='miss'?' <b class="miss">\u2717</b>':'';
   const row=txt=>`<div class="hl"><span>${esc(g.name)}</span><span>${txt}${mk}</span></div>`;
-  if(st.avoid){if(!st.tg.on&&!st.failed)return '';return row(st.failed?'slipped':(d<t?'clean':'so far so good'));}
+  if(st.avoid){if(!st.tg.on&&!st.failed)return '';return row(st.failed?'slipped':st.unlocked?'unlocked':(d<t?'clean':st.gate?'locked until '+esc(st.gate.name):'so far so good'));}
   if(g.kind==='check'){
     if(st.count)return row((st.done?'done':'\u2013')+' \u00B7 '+st.hits+'/'+st.times+' this week');
     if(!st.tg.on&&!st.done)return '';
@@ -419,6 +429,7 @@ function viewToday(){
   // due = scheduled for today (not-yet-started goals aren't), and not a weekly goal already met before today
   const isDue=g=>{const tg=targetFor(g,tdy);if(!tg||!tg.on)return false;
     const st=status(g,tdy);if(!st)return false;
+    if(st.avoid&&st.unlocked&&!st.failed)return false;                     // until-rule: unlocked, done for today
     if(st.count&&st.met&&!st.dayHit)return false;                        // x-a-week: quota reached on earlier days
     if(st.pool&&st.tgt&&st.cum-st.day>=st.tgt*60000)return false;        // week total: reached on earlier days
     return true;};
@@ -473,7 +484,8 @@ function viewGoals(){
   const gl=goalsList();
   const rows=gl.map((g,i)=>{
     const e=entryFor(g,today())||g.history[g.history.length-1];
-    const sum=g.kind==='avoid'?'avoid '+daysLabel(e.days)
+    const un=e.until&&S.goals[e.until]&&!S.goals[e.until].deleted?S.goals[e.until]:null;
+    const sum=g.kind==='avoid'?'avoid '+daysLabel(e.days)+(un?' until '+esc(un.name):'')
       :g.kind==='limit'?'limit '+e.minutes+'m '+daysLabel(e.days)
       :g.kind==='check'?(e.times?'check off '+e.times+'x a week':'check off '+daysLabel(e.days))
       :e.times?(e.minutes?e.minutes+'m on ':'')+e.times+' days a week'
@@ -507,9 +519,11 @@ function paint(){
     if(isMark(g)){
       const cs=status(g,t),done=isDone(g.id,t),off=!!(cs&&cs.tg&&!cs.tg.on&&!done);
       if(g.kind==='avoid'){
-        b.classList.toggle('fail',done);b.classList.remove('met');
-        b.querySelector('.box').textContent=done?'[\u2717]':'[ ]';
-        b.querySelector('.g-note').textContent=done?'slipped \u2014 tomorrow is a fresh start. tap to undo.':(off?'':'so far so good! tap here if you slip.');
+        const un=!!(cs&&cs.unlocked&&!done);
+        b.classList.toggle('fail',done);b.classList.toggle('met',un);
+        b.querySelector('.box').textContent=done?'[\u2717]':un?'[\u2713]':'[ ]';
+        b.querySelector('.g-note').textContent=done?'slipped \u2014 tomorrow is a fresh start. tap to undo.':off?'':un?'unlocked \u2014 done for today.'
+          :cs&&cs.gate?'locked until '+cs.gate.name+'. tap here if you slip.':'so far so good! tap here if you slip.';
       }else{
         b.classList.toggle('met',cs&&cs.count?cs.met:done);
         b.querySelector('.box').textContent=done?'[\u2713]':'[ ]';
@@ -563,6 +577,7 @@ function goalSheet(id){
 ${g?'':`<label>type</label><div class="modes"><button class="kopt on" data-act="kindtog" data-k="timer">timer</button><button class="kopt" data-act="kindtog" data-k="check">check off</button><button class="kopt" data-act="kindtog" data-k="avoid">avoid</button><button class="kopt" data-act="kindtog" data-k="limit">limit</button></div><p class="dim small" id="kind-help" style="margin-top:8px">${KIND_HELP.timer}</p>`}
 <div class="only-timer"><label for="g-min" id="min-label">${kind==='limit'?'daily limit, minutes':'daily target, minutes (0 = just track)'}</label><input id="g-min" type="number" inputmode="numeric" min="0" value="${e.minutes}"></div>
 <div class="only-days"><label>days</label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button class="day${e.days.includes(d)?' on':''}" data-act="daytog" data-d="${d}">${DOW[d]}</button>`).join('')}</div></div>
+<div class="only-avoid"><label for="g-until">until</label><select id="g-until"><option value="">all day</option>${goalsList().filter(x=>x.kind!=='avoid'&&x.kind!=='limit'&&(!g||x.id!==g.id)).map(x=>`<option value="${x.id}"${e.until===x.id?' selected':''}>${esc(x.name)} is done</option>`).join('')}</select><p class="dim small" style="margin-top:8px">pick a goal to make this a rule like <i>no internet until read</i>. once that goal is done for the day, this one is a win and can't be slipped.</p></div>
 <div class="no-avoid"><label>how it counts</label>
 <div class="modes mg-timer"><button class="opt${mode==='each'?' on':''}" data-act="modetog" data-m="each">each day</button><button class="opt${mode==='pool'?' on':''}" data-act="modetog" data-m="pool">week total</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x days a week</button></div>
 <div class="modes mg-check"><button class="opt${mode==='count'?'':' on'}" data-act="modetog" data-m="each">set days</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x times a week</button></div>
@@ -750,17 +765,19 @@ const H={
       else{days=picked();if(!days.length)return sheetErr('pick at least one day');pool=mode==='pool'&&kind==='timer';}
     }
     if(kind==='check'||kind==='avoid')minutes=0;
+    const ue=$('#g-until'),until=kind==='avoid'&&ue&&ue.value&&S.goals[ue.value]?ue.value:'';
+    const ent=f=>({from:f,minutes,days,pool,times,...(until?{until}:{})});
     const stEl=$('#g-start');let start=t;
     if(stEl){start=stEl.value;if(!ISO.test(start)||start<t)return sheetErr('pick today or a later date');}
-    if(!g){const id='g'+rid();S.goals[id]={id,name,kind,created:start,order:now,history:[{from:start,minutes,days,pool,times}],updatedAt:now};}
+    if(!g){const id='g'+rid();S.goals[id]={id,name,kind,created:start,order:now,history:[ent(start)],updatedAt:now};}
     else if(g.created>=t){   // hasn't started yet (or starts today): the whole setup can change freely
-      g.name=name;g.created=start;g.history=[{from:start,minutes,days,pool,times}];g.updatedAt=Math.max(now,g.updatedAt+1);
+      g.name=name;g.created=start;g.history=[ent(start)];g.updatedAt=Math.max(now,g.updatedAt+1);
     }
     else{
       const cur=entryFor(g,t)||{days:[]};
-      const same=cur.minutes===minutes&&!!cur.pool===pool&&(cur.times||0)===times&&[...cur.days].sort().join()===[...days].sort().join();
+      const same=cur.minutes===minutes&&!!cur.pool===pool&&(cur.times||0)===times&&(cur.until||'')===until&&[...cur.days].sort().join()===[...days].sort().join();
       g.name=name;
-      if(!same)g.history=g.history.filter(h=>h.from<t).concat({from:t,minutes,days,pool,times});
+      if(!same)g.history=g.history.filter(h=>h.from<t).concat(ent(t));
       g.updatedAt=Math.max(now,g.updatedAt+1);
     }
     closeSheet();save();render();
