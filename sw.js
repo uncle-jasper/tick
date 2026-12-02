@@ -1,4 +1,4 @@
-const C = 'tick-v4';
+const C = 'tick-v5';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
   e.waitUntil(
