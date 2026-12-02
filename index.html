@@ -107,7 +107,16 @@ p{margin:0 0 12px}
 .missbar{color:var(--dim);font-size:12px;margin-bottom:14px}
 .offsep{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:12px;margin:30px 0 16px}
 .offsep::before,.offsep::after{content:'';flex:1;border-top:1px solid var(--faint)}
-.offlist .goal{opacity:.55}
+.offlist .goal,.offlist .strip{opacity:.55}
+.pair{margin-bottom:18px}
+.pair>.goal{margin-bottom:0;border-bottom:0}
+.strip{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;padding:10px 18px;border:1px solid var(--faint);border-top:1px dashed var(--line);font-size:13px;color:var(--dim);text-align:left;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.goal.met~.strip{border-color:#2e4630}
+.goal.run~.strip{border-color:#5a5a5a}
+.strip .s-name{color:var(--fg)}
+.strip.ok,.strip.ok .s-name{color:var(--green)}
+.strip.fail,.strip.fail .s-name{color:var(--red)}
+.s-meta{text-align:right}
 .offlist .goal.run{opacity:1}
 .missbar b{color:var(--fg);font-weight:400}
 
@@ -433,14 +442,22 @@ function viewToday(){
     if(st.count&&st.met&&!st.dayHit)return false;                        // x-a-week: quota reached on earlier days
     if(st.pool&&st.tgt&&st.cum-st.day>=st.tgt*60000)return false;        // week total: reached on earlier days
     return true;};
-  const due=ordered.filter(isDue),off=ordered.filter(g=>!isDue(g));
+  // until-rules ride along under the goal that unlocks them, as a thin strip (when both are on today)
+  const strips={},attached=new Set();
+  for(const r of ordered){if(r.kind!=='avoid')continue;
+    const st=status(r,tdy),u=st&&st.tg.on&&st.gate,ut=u&&targetFor(u,tdy);
+    if(ut&&ut.on&&ordered.includes(u)){(strips[u.id]||(strips[u.id]=[])).push(r);attached.add(r.id);}}
+  const rest=ordered.filter(g=>!attached.has(g.id));
+  const due=rest.filter(isDue),off=rest.filter(g=>!isDue(g));
+  const strip=r=>`<button class="strip" data-act="chktoday" data-g="${r.id}"><span><span class="s-name">\u2514 ${esc(r.name)}</span> <span class="s-st"></span></span><span class="s-meta"></span></button>`;
+  const unit=g=>strips[g.id]?`<div class="pair">${card(g)}${strips[g.id].map(strip).join('')}</div>`:card(g);
   const card=g=>g.created>tdy
     ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
     :isMark(g)
     ?`<button class="goal chk" data-act="chktoday" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-note"></div></button>`
     :`<button class="goal" data-act="toggle" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-clock"></div><div class="g-total"></div><div class="bar"><i></i></div></button>`;
-  return banner+due.map(card).join('')
-    +(off.length?`<div class="offsep">off today</div><div class="offlist">${off.map(card).join('')}</div>`:'')
+  return banner+due.map(unit).join('')
+    +(off.length?`<div class="offsep">off today</div><div class="offlist">${off.map(unit).join('')}</div>`:'')
     +`<div class="foot"><button class="link" data-act="newgoal">+ goal</button></div><div class="foot" style="margin-top:8px">${syncBtn()}</div>`;
 }
 
@@ -550,6 +567,13 @@ function paint(){
     const bar=b.querySelector('.bar');bar.style.display=tgt?'block':'none';
     if(tgt)bar.firstChild.style.width=Math.min(100,st.cum/(tgt*60000)*100)+'%';
   });
+  if(view==='today')document.querySelectorAll('.strip').forEach(b=>{
+    const g=S.goals[b.dataset.g],st=g&&status(g,t);if(!st)return;
+    const slip=st.failed,un=st.unlocked&&!slip;
+    b.classList.toggle('fail',slip);b.classList.toggle('ok',un);
+    b.querySelector('.s-st').textContent=slip?'\u2717 slipped \u00B7 tap to undo':un?'\u2713 unlocked':'\u00B7 tap if you slip';
+    b.querySelector('.s-meta').textContent=streakText(g);
+  });
   const ag=a.goalId&&S.goals[a.goalId];
   document.title=ag?'\u25B6 '+clock(now-a.start)+' '+ag.name:'tick';
   paintSync();
@@ -577,7 +601,7 @@ function goalSheet(id){
 ${g?'':`<label>type</label><div class="modes"><button class="kopt on" data-act="kindtog" data-k="timer">timer</button><button class="kopt" data-act="kindtog" data-k="check">check off</button><button class="kopt" data-act="kindtog" data-k="avoid">avoid</button><button class="kopt" data-act="kindtog" data-k="limit">limit</button></div><p class="dim small" id="kind-help" style="margin-top:8px">${KIND_HELP.timer}</p>`}
 <div class="only-timer"><label for="g-min" id="min-label">${kind==='limit'?'daily limit, minutes':'daily target, minutes (0 = just track)'}</label><input id="g-min" type="number" inputmode="numeric" min="0" value="${e.minutes}"></div>
 <div class="only-days"><label>days</label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button class="day${e.days.includes(d)?' on':''}" data-act="daytog" data-d="${d}">${DOW[d]}</button>`).join('')}</div></div>
-<div class="only-avoid"><label for="g-until">until</label><select id="g-until"><option value="">all day</option>${goalsList().filter(x=>x.kind!=='avoid'&&x.kind!=='limit'&&(!g||x.id!==g.id)).map(x=>`<option value="${x.id}"${e.until===x.id?' selected':''}>${esc(x.name)} is done</option>`).join('')}</select><p class="dim small" style="margin-top:8px">pick a goal to make this a rule like <i>no internet until read</i>. once that goal is done for the day, this one is a win and can't be slipped.</p></div>
+<div class="only-avoid"><label for="g-until">until</label><select id="g-until"><option value="">all day</option>${goalsList().filter(x=>x.kind!=='avoid'&&x.kind!=='limit'&&(!g||x.id!==g.id)).map(x=>`<option value="${x.id}"${e.until===x.id?' selected':''}>${esc(x.name)} is done</option>`).join('')}</select><p class="small" id="until-days" hidden style="margin-top:8px"></p><p class="dim small" style="margin-top:8px">pick a goal to make this a rule like <i>no internet until read</i>. once that goal is done for the day, this one is a win and can't be slipped.</p></div>
 <div class="no-avoid"><label>how it counts</label>
 <div class="modes mg-timer"><button class="opt${mode==='each'?' on':''}" data-act="modetog" data-m="each">each day</button><button class="opt${mode==='pool'?' on':''}" data-act="modetog" data-m="pool">week total</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x days a week</button></div>
 <div class="modes mg-check"><button class="opt${mode==='count'?'':' on'}" data-act="modetog" data-m="each">set days</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x times a week</button></div>
@@ -672,6 +696,8 @@ const H={
   newgoal(){goalSheet(null);},
   editgoal(a){goalSheet(a.dataset.g);},
   daytog(a){a.classList.toggle('on');},
+  untildays(a){const ds=a.dataset.d.split(',').map(Number);sheet.querySelectorAll('.day').forEach(b=>b.classList.toggle('on',ds.includes(+b.dataset.d)));$('#until-days').hidden=true;},
+  untilno(){$('#until-days').hidden=true;},
   kindtog(a){
     sheet.querySelectorAll('.kopt').forEach(b=>b.classList.toggle('on',b===a));
     sheet.dataset.kind=a.dataset.k;sheet.dataset.mode='each';
@@ -833,6 +859,14 @@ document.addEventListener('click',e=>{
   const f=H[a.dataset.act];if(f)f(a);
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='g-until'){
+    const u=S.goals[e.target.value],box=$('#until-days');box.hidden=true;if(!u)return;
+    const ue=entryFor(u,today())||u.history[u.history.length-1],ud=ue.times>0?[0,1,2,3,4,5,6]:ue.days;
+    const cur=[...sheet.querySelectorAll('.day.on')].map(b=>+b.dataset.d);
+    if([...cur].sort().join()===[...ud].sort().join())return;
+    box.innerHTML=`use the same days as <b>${esc(u.name)}</b> (${daysLabel(ud)})? &nbsp;<button class="link go" data-act="untildays" data-d="${ud.join(',')}">yes</button> &nbsp;<button class="link" data-act="untilno">no</button>`;
+    box.hidden=false;return;
+  }
   if(e.target.id==='keep'){
     const n=Math.min(3650,Math.max(7,parseInt(e.target.value,10)||S.meta.keepDays));e.target.value=n;
     S.meta={keepDays:n,updatedAt:Math.max(Date.now(),S.meta.updatedAt+1)};prune();save();

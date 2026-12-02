@@ -42,7 +42,7 @@ data is one file, `/tick.json` (change the path on the connect screen if you lik
 - **timer:** start/stop, tracks minutes toward a daily target. it can count *each day*, as a *week total* across chosen days (mon-sun), or as *x days a week*.
 - **check off:** tap when done. on set days, or *x times a week*.
 - **avoid:** a win every day unless you mark a slip.
-  - optional **until**: link it to a timer or check-off goal to make a rule like *no internet until read*. until that goal is done for the day the card says *locked until read* and you tap it if you slip. once it's done, the rule is a win for the day and drops below *off today*.
+  - optional **until**: link it to a timer or check-off goal to make a rule like *no internet until read*. until that goal is done for the day the card says *locked until read* and you tap it if you slip. once it's done, the rule is a win for the day. on the today view the rule shows as a thin strip under the goal it's linked to (tap the strip to mark a slip); on days that goal is off, it shows as its own card. when you pick a goal in *until*, tick offers to copy that goal's days.
 - **limit:** a timer with a cap. over it is a fail.
 
 weeks run Monday to Sunday. the day rolls over at local midnight. changing a goal's target applies from today; past days keep the old rules.
