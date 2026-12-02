@@ -743,7 +743,9 @@ const H={
     const g=S.goals[a.dataset.g];closeSheet();if(!g)return;
     g.nudgeAt=today();g.updatedAt=Math.max(Date.now(),g.updatedAt+1);save();render();
   },
-  chktoday(a){const id=a.dataset.g,t=today();setCheck(id,t,!isDone(id,t));render();},
+  chktoday(a){const id=a.dataset.g,t=today(),st=status(S.goals[id],t);
+    if(st&&st.avoid&&st.unlocked&&!st.failed)return flash('already unlocked today. to log an earlier slip, use the calendar.');
+    setCheck(id,t,!isDone(id,t));render();},
   chk(a){setCheck(a.dataset.g,a.dataset.d,!isDone(a.dataset.g,a.dataset.d));render();if(dayCtx&&sheetIsDay)daySheet(dayCtx);},
   dayopen(a){daySheet(a.dataset.d);},
   calprev(){calMonth=addMonth(calMonth,-1);render();},
