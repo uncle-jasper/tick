@@ -103,6 +103,10 @@ p{margin:0 0 12px}
 .goal.fail .box{color:var(--red)}
 .goal.chk{min-height:84px}
 .missbar{color:var(--dim);font-size:12px;margin-bottom:14px}
+.offsep{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:12px;margin:30px 0 16px}
+.offsep::before,.offsep::after{content:'';flex:1;border-top:1px solid var(--faint)}
+.offlist .goal{opacity:.55}
+.offlist .goal.run{opacity:1}
 .missbar b{color:var(--fg);font-weight:400}
 
 /* sheet */
@@ -412,11 +416,15 @@ function viewToday(){
   const missSet=new Set(missed.map(g=>g.id));
   const banner=missed.length?`<div class="missbar">missed yesterday: ${missed.map(g=>`<b>${esc(g.name)}</b>`).join(', ')}</div>`:'';
   const ordered=gs.slice().sort((a,b)=>(missSet.has(b.id)?1:0)-(missSet.has(a.id)?1:0));
-  return banner+ordered.map(g=>g.created>tdy
+  const isDue=g=>{const tg=targetFor(g,tdy);return!!(tg&&tg.on);};   // scheduled for today (not-yet-started goals aren't)
+  const due=ordered.filter(isDue),off=ordered.filter(g=>!isDue(g));
+  const card=g=>g.created>tdy
     ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
     :isMark(g)
     ?`<button class="goal chk" data-act="chktoday" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-note"></div></button>`
-    :`<button class="goal" data-act="toggle" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-clock"></div><div class="g-total"></div><div class="bar"><i></i></div></button>`).join('')
+    :`<button class="goal" data-act="toggle" data-g="${g.id}"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}</span><span class="g-meta"></span></div><div class="g-clock"></div><div class="g-total"></div><div class="bar"><i></i></div></button>`;
+  return banner+due.map(card).join('')
+    +(off.length?`<div class="offsep">off today</div><div class="offlist">${off.map(card).join('')}</div>`:'')
     +`<div class="foot"><button class="link" data-act="newgoal">+ goal</button></div><div class="foot" style="margin-top:8px">${syncBtn()}</div>`;
 }
 
@@ -502,7 +510,7 @@ function paint(){
         b.querySelector('.box').textContent=done?'[\u2713]':'[ ]';
         b.querySelector('.g-note').textContent=cs&&cs.count?cs.hits+' / '+cs.times+' this week':'';
       }
-      b.querySelector('.g-meta').textContent=off?'off today':streakText(g);
+      b.querySelector('.g-meta').textContent=streakText(g);
       return;
     }
     const dm=dayMs(g.id,t),run=a.goalId===g.id;
@@ -511,7 +519,7 @@ function paint(){
     const off=!!(st.tg&&st.tg.minutes>0&&!st.tg.on);
     b.classList.toggle('run',run);b.classList.toggle('met',met);b.classList.toggle('fail',!!st.over);
     b.querySelector('.box').textContent=run?'[\u25B6]':st.over?'[\u2717]':met?'[\u2713]':'[ ]';
-    b.querySelector('.g-meta').textContent=off?'off today':streakText(g);
+    b.querySelector('.g-meta').textContent=streakText(g);
     b.querySelector('.g-clock').textContent=run?clock(now-a.start):'';
     const wk=st.count?' \u00B7 '+st.hits+'/'+st.times+' this week':(st.pool?' \u00B7 '+daysLabel(st.tg.days):(st.limit?' \u00B7 limit':''));
     let tot;
