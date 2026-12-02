@@ -46,6 +46,8 @@ data is one file, `/tick.json` (change the path on the connect screen if you lik
 
 weeks run Monday to Sunday. the day rolls over at local midnight. changing a goal's target applies from today; past days keep the old rules.
 
+**today order:** goals due today sit on top, with anything missed yesterday first. below an *off today* line, dimmed: goals not scheduled today, goals that haven't started yet, and weekly goals already met on earlier days this week (they come back up on Monday).
+
 **start date:** a new goal starts today by default. use *tomorrow* (or pick a date) to leave today out. until then it shows as a dim "starts ..." row and doesn't count anywhere.
 
 **level-up prompt:** after 3 weeks in a row of success on a timer or limit goal, tick asks whether to raise the goal (or lower the limit) by about 10%. yes takes effect tomorrow. no means it asks again in 3 weeks. it never interrupts a running timer.
