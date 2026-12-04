@@ -49,6 +49,16 @@ weeks run Monday to Sunday. the day rolls over at local midnight. changing a goa
 
 **today order:** goals due today sit on top, with anything missed yesterday first. below an *off today* line, dimmed: goals not scheduled today, goals that haven't started yet, rewards with nothing left to do, and weekly goals already met on earlier days this week (they come back up on Monday).
 
+**setting up a reward:**
+
+1. make the habits it depends on first, as timer or check-off goals (for example *meditate* and *mobility*).
+2. goals → **+ goal** → type **reward**.
+3. name it for when it applies, for example *morning internet* or *after work: games + internet*.
+4. under **unlocks after**, tap every goal it needs. tick offers to copy their days; tap *yes* or set the days yourself.
+5. save. on the today view it sits with the goals it needs and shows what's left until it unlocks.
+
+to change one later: goals → tap the reward → rename it or change what it needs → save. a rule made with the older *until* link already shows as a reward with one needed goal; edit it the same way to add more.
+
 **notes:** any goal can carry a note in markdown (tips, a routine, links, including `obsidian://` links to your vault). write it in goals → tap the goal → *note*. a goal with a note shows a small ¶ on its today card and in the goals list; tap the ¶ to read it. notes sync and are included in backups.
 
 **start date:** a new goal starts today by default. use *tomorrow* (or pick a date) to leave today out. until then it shows as a dim "starts ..." row and doesn't count anywhere.
