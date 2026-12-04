@@ -42,12 +42,12 @@ data is one file, `/tick.json` (change the path on the connect screen if you lik
 - **timer:** start/stop, tracks minutes toward a daily target. it can count *each day*, as a *week total* across chosen days (mon-sun), or as *x days a week*.
 - **check off:** tap when done. on set days, or *x times a week*.
 - **avoid:** a win every day unless you mark a slip.
-  - optional **until**: link it to a timer or check-off goal to make a rule like *no internet until read*. until that goal is done for the day the card says *locked until read* and you tap it if you slip. once it's done, the rule is a win for the day. on the today view the rule shows as a thin strip under the goal it's linked to (tap the strip to mark a slip); on days that goal is off, it shows as its own card. when you pick a goal in *until*, tick offers to copy that goal's days.
+- **reward:** something you allow yourself only after other goals are done, like *morning internet* after study + read, or *after work: games + internet* after meditate + mobility. pick the goals it needs under *unlocks after*; it unlocks once every needed goal scheduled that day is done. tap it if you take it early (a ✗ for that day). not taking it on a day you skipped the habits still counts as kept, since the habits already show the miss. on the today view a reward with one needed goal shows as a thin strip under that goal; with several, as a compact card after the last of them. name rewards for when they apply, one per time of day. picking needed goals offers to copy their days.
 - **limit:** a timer with a cap. over it is a fail.
 
 weeks run Monday to Sunday. the day rolls over at local midnight. changing a goal's target applies from today; past days keep the old rules.
 
-**today order:** goals due today sit on top, with anything missed yesterday first. below an *off today* line, dimmed: goals not scheduled today, goals that haven't started yet, *until* rules already unlocked, and weekly goals already met on earlier days this week (they come back up on Monday).
+**today order:** goals due today sit on top, with anything missed yesterday first. below an *off today* line, dimmed: goals not scheduled today, goals that haven't started yet, rewards with nothing left to do, and weekly goals already met on earlier days this week (they come back up on Monday).
 
 **notes:** any goal can carry a note in markdown (tips, a routine, links, including `obsidian://` links to your vault). write it in goals → tap the goal → *note*. a goal with a note shows a small ¶ on its today card and in the goals list; tap the ¶ to read it. notes sync and are included in backups.
 

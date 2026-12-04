@@ -76,11 +76,14 @@ p{margin:0 0 12px}
 .modes{display:flex;gap:6px}
 .opt,.kopt{flex:1;text-align:center;border:1px solid var(--faint);padding:10px 0;color:var(--dim);font-size:12px}
 .opt.on,.kopt.on{color:var(--fg);border-color:#666}
-#sheet[data-kind=check] .only-timer,#sheet[data-kind=avoid] .only-timer{display:none}
-#sheet[data-kind=avoid] .no-avoid{display:none}
-.only-avoid{display:none}
-#sheet[data-kind=avoid] .only-avoid{display:block}
-#sheet[data-kind=check] .mg-timer,#sheet[data-kind=avoid] .mg-timer{display:none}
+#sheet[data-kind=check] .only-timer,#sheet[data-kind=avoid] .only-timer,#sheet[data-kind=reward] .only-timer{display:none}
+#sheet[data-kind=avoid] .no-avoid,#sheet[data-kind=reward] .no-avoid{display:none}
+.only-reward{display:none}
+#sheet[data-kind=reward] .only-reward{display:block}
+.reqs{display:flex;flex-wrap:wrap;gap:6px}
+.rq{border:1px solid var(--faint);padding:9px 12px;color:var(--dim);font-size:12px}
+.rq.on{color:var(--fg);border-color:#666}
+#sheet[data-kind=check] .mg-timer,#sheet[data-kind=avoid] .mg-timer,#sheet[data-kind=reward] .mg-timer{display:none}
 #sheet:not([data-kind=check]) .mg-check{display:none}
 .only-count{display:none}
 #sheet[data-mode=count] .only-count{display:block}
@@ -132,6 +135,8 @@ textarea{resize:vertical;min-height:120px;line-height:1.5;font-size:15px}
 .strip.ok,.strip.ok .s-name{color:var(--green)}
 .strip.fail,.strip.fail .s-name{color:var(--red)}
 .s-meta{text-align:right}
+.strip.solo{border-top:1px solid var(--faint);margin-bottom:18px}
+.strip.solo.ok{border-color:#2e4630}
 .offlist .goal.run{opacity:1}
 .missbar b{color:var(--fg);font-weight:400}
 
@@ -243,9 +248,10 @@ const prune=()=>{idxDirty=true;ver++;const cut=Date.now()-S.meta.keepDays*864e5,
   for(const[k,c]of Object.entries(S.checks))if(c.date<cd)delete S.checks[k];};
 
 /* ---------- goal targets (versioned by date, so changing a target never rewrites history) ---------- */
+const reqOf=e=>e?(Array.isArray(e.req)?e.req:(e.until?[e.until]:[])):[];   // goals a reward needs (older data: a single 'until')
 const entryFor=(g,d)=>{let e=null;for(const h of g.history)if(h.from<=d)e=h;return e;};
 const targetFor=(g,d)=>{if(d<g.created)return null;for(const o of g.off||[])if(d>=o.from&&(!o.to||d<=o.to))return null;const e=entryFor(g,d);if(!e)return null;
-  return{minutes:e.minutes,days:e.days,pool:!!e.pool,times:e.times||0,until:e.until||'',on:e.days.includes(parseD(d).getDay())};};
+  return{minutes:e.minutes,days:e.days,pool:!!e.pool,times:e.times||0,req:reqOf(e),on:e.days.includes(parseD(d).getDay())};};
 const weekStart=d=>addDays(d,-((parseD(d).getDay()+6)%7));   // weeks run mon-sun
 const daysLabel=days=>{const k=[...days].sort().join('');
   if(k==='0123456')return 'daily';if(k==='12345')return 'weekdays';if(k==='06')return 'weekends';
@@ -279,7 +285,10 @@ function dayMs(gid,d){
 const counts=(g,d,tg)=>g.kind==='check'?isDone(g.id,d):dayMs(g.id,d)>=Math.max(1,tg.minutes)*60000;
 function status(g,d){
   const tg=targetFor(g,d);if(!tg)return null;
-  if(g.kind==='avoid'){const u=gateOf(tg,d);return{tg,tgt:0,day:0,cum:0,pool:false,avoid:true,failed:isDone(g.id,d),gate:u,unlocked:!!(u&&gateDone(u,d)),met:false};}
+  if(g.kind==='avoid'){
+    const rq=liveReqs(tg.req),gates=rq.filter(u=>{const x=targetFor(u,d);return x&&x.on;}),left=gates.filter(u=>!gateDone(u,d));
+    return{tg,tgt:0,day:0,cum:0,pool:false,avoid:true,failed:isDone(g.id,d),reward:rq.length>0,gates,left,unlocked:rq.length>0&&!left.length,met:false};
+  }
   if(tg.times>0){
     const ws=weekStart(d);let hits=0;
     for(let i=0;i<7;i++){const wd=addDays(ws,i);if(wd>d)break;if(wd>=g.created&&counts(g,wd,tg))hits++;}
@@ -298,8 +307,10 @@ function status(g,d){
   return{tg,tgt,day,cum,pool:true,last,met:cum>=tgt*60000};
 }
 
-/* avoid goals can be "until" another goal: the rule holds only until that goal is done for the day. */
-const gateOf=(tg,d)=>{const u=tg.until&&S.goals[tg.until];return u&&!u.deleted&&(u.kind==='check'||!u.kind||u.kind==='timer')&&targetFor(u,d)?u:null;};
+/* rewards: an avoid goal that needs other goals done first. it unlocks once every needed goal scheduled that day is done.
+   taking it early is a slip. needed goals that are off that day don't count. */
+const canGate=u=>u&&!u.deleted&&(u.kind==='check'||!u.kind||u.kind==='timer');
+const liveReqs=ids=>ids.map(id=>S.goals[id]).filter(canGate);
 function gateDone(u,d){
   if(u.kind==='check')return isDone(u.id,d);
   const e=entryFor(u,d),ms=dayMs(u.id,d);                       // timer: the day's target if it has one, else any time logged
@@ -373,7 +384,7 @@ function dayLine(g,d){
   const t=today(),st=status(g,d);if(!st)return '';
   const r=dayResult(g,d),mk=r==='ok'?' <b class="ok">\u2713</b>':r==='miss'?' <b class="miss">\u2717</b>':'';
   const row=txt=>`<div class="hl"><span>${esc(g.name)}</span><span>${txt}${mk}</span></div>`;
-  if(st.avoid){if(!st.tg.on&&!st.failed)return '';return row(st.failed?'slipped':st.unlocked?'unlocked':(d<t?'clean':st.gate?'locked until '+esc(st.gate.name):'so far so good'));}
+  if(st.avoid){if(!st.tg.on&&!st.failed)return '';return row(st.failed?(st.reward?'took it early':'slipped'):st.unlocked?'unlocked':(d<t?(st.reward?'kept':'clean'):st.reward?'needs '+st.left.map(u=>esc(u.name)).join(', '):'so far so good'));}
   if(g.kind==='check'){
     if(st.count)return row((st.done?'done':'\u2013')+' \u00B7 '+st.hits+'/'+st.times+' this week');
     if(!st.tg.on&&!st.done)return '';
@@ -459,15 +470,20 @@ function viewToday(){
     if(st.count&&st.met&&!st.dayHit)return false;                        // x-a-week: quota reached on earlier days
     if(st.pool&&st.tgt&&st.cum-st.day>=st.tgt*60000)return false;        // week total: reached on earlier days
     return true;};
-  // until-rules ride along under the goal that unlocks them, as a thin strip (when both are on today)
-  const strips={},attached=new Set();
+  // rewards ride along with the goals that unlock them: one needed goal -> a strip under it;
+  // several -> a compact card right after the last of them
+  const strips={},solos=[],attached=new Set();
   for(const r of ordered){if(r.kind!=='avoid')continue;
-    const st=status(r,tdy),u=st&&st.tg.on&&st.gate,ut=u&&targetFor(u,tdy);
-    if(ut&&ut.on&&ordered.includes(u)){(strips[u.id]||(strips[u.id]=[])).push(r);attached.add(r.id);}}
+    const st=status(r,tdy);if(!st||!st.tg.on||!st.reward)continue;
+    const here=st.gates.filter(u=>ordered.includes(u));
+    if(st.gates.length===1&&here.length===1){(strips[here[0].id]||(strips[here[0].id]=[])).push(r);attached.add(r.id);}
+    else if(st.gates.length>1&&here.length){solos.push([r,here]);attached.add(r.id);}
+  }
   const rest=ordered.filter(g=>!attached.has(g.id));
-  const due=rest.filter(isDue),off=rest.filter(g=>!isDue(g));
-  const strip=r=>`<button class="strip" data-act="chktoday" data-g="${r.id}"><span><span class="s-name">\u2514 ${esc(r.name)}${nt(r)}</span> <span class="s-st"></span></span><span class="s-meta"></span></button>`;
-  const unit=g=>strips[g.id]?`<div class="pair">${card(g)}${strips[g.id].map(strip).join('')}</div>`:card(g);
+  const due=rest.filter(isDue),off=rest.filter(g=>!isDue(g)),seq=due.concat(off),after={};
+  for(const[r,here]of solos){const last=here.reduce((a,u)=>seq.indexOf(u)>seq.indexOf(a)?u:a);(after[last.id]||(after[last.id]=[])).push(r);}
+  const strip=(r,solo)=>`<button class="strip${solo?' solo':''}" data-act="chktoday" data-g="${r.id}"><span><span class="s-name">${solo?'':'\u2514 '}${esc(r.name)}${nt(r)}</span> <span class="s-st"></span></span><span class="s-meta"></span></button>`;
+  const unit=g=>(strips[g.id]?`<div class="pair">${card(g)}${strips[g.id].map(r=>strip(r)).join('')}</div>`:card(g))+(after[g.id]||[]).map(r=>strip(r,true)).join('');
   const card=g=>g.created>tdy
     ?`<div class="goal wait"><div class="g-top"><span class="g-name"><b class="box">[ ]</b> ${esc(g.name)}${nt(g)}</span><span class="g-meta">starts ${dLabel(g.created)}</span></div></div>`
     :isMark(g)
@@ -505,8 +521,8 @@ function daySheet(d){
 const afterEdit=()=>{if(dayCtx)daySheet(dayCtx);else closeSheet();};
 function daySessionsHtml(d){
   const hasTimer=goalsList().some(g=>!isMark(g));
-  const checks=historyGoals().filter(g=>isMark(g)&&targetFor(g,d)).map(g=>{const dn=isDone(g.id,d),av=g.kind==='avoid';
-    return `<button class="ses" data-act="chk" data-g="${g.id}" data-d="${d}"><span>${av?(dn?'[\u2717]':'[ ]'):(dn?'[\u2713]':'[ ]')} ${esc(g.name)}</span><span class="dim small">${av?(dn?'slipped \u2014 tap to undo':'clean \u2014 tap to mark a slip'):(dn?'tap to undo':'tap to mark done')}</span></button>`;}).join('');
+  const checks=historyGoals().filter(g=>isMark(g)&&targetFor(g,d)).map(g=>{const dn=isDone(g.id,d),av=g.kind==='avoid',rw=av&&status(g,d).reward;
+    return `<button class="ses" data-act="chk" data-g="${g.id}" data-d="${d}"><span>${av?(dn?'[\u2717]':'[ ]'):(dn?'[\u2713]':'[ ]')} ${esc(g.name)}</span><span class="dim small">${rw?(dn?'took it early \u2014 tap to undo':'kept \u2014 tap if you took it early'):av?(dn?'slipped \u2014 tap to undo':'clean \u2014 tap to mark a slip'):(dn?'tap to undo':'tap to mark done')}</span></button>`;}).join('');
   const list=daySessions(d).map(s=>{
     const cross=dk(s.end-1)!==dk(s.start);
     return `<button class="ses" data-act="editses" data-id="${s.id}"><span>${hm(s.start)}\u2013${hm(s.end)}${cross?' +1d':''} ${esc(S.goals[s.goalId].name)}</span><span>${mins(s.end-s.start)}m</span></button>`;
@@ -518,8 +534,8 @@ function viewGoals(){
   const gl=goalsList();
   const rows=gl.map((g,i)=>{
     const e=entryFor(g,today())||g.history[g.history.length-1];
-    const un=e.until&&S.goals[e.until]&&!S.goals[e.until].deleted?S.goals[e.until]:null;
-    const sum=g.kind==='avoid'?'avoid '+daysLabel(e.days)+(un?' until '+esc(un.name):'')
+    const rq=liveReqs(reqOf(e));
+    const sum=g.kind==='avoid'?(rq.length?'reward '+daysLabel(e.days)+' after '+rq.map(u=>esc(u.name)).join(' + '):'avoid '+daysLabel(e.days))
       :g.kind==='limit'?'limit '+e.minutes+'m '+daysLabel(e.days)
       :g.kind==='check'?(e.times?'check off '+e.times+'x a week':'check off '+daysLabel(e.days))
       :e.times?(e.minutes?e.minutes+'m on ':'')+e.times+' days a week'
@@ -556,8 +572,9 @@ function paint(){
         const un=!!(cs&&cs.unlocked&&!done);
         b.classList.toggle('fail',done);b.classList.toggle('met',un);
         b.querySelector('.box').textContent=done?'[\u2717]':un?'[\u2713]':'[ ]';
-        b.querySelector('.g-note').textContent=done?'slipped \u2014 tomorrow is a fresh start. tap to undo.':off?'':un?'unlocked \u2014 done for today.'
-          :cs&&cs.gate?'locked until '+cs.gate.name+'. tap here if you slip.':'so far so good! tap here if you slip.';
+        const rw=cs&&cs.reward;
+        b.querySelector('.g-note').textContent=done?(rw?'took it early. tap to undo.':'slipped \u2014 tomorrow is a fresh start. tap to undo.'):off?'':un?'unlocked \u2014 enjoy.'
+          :rw?'needs '+cs.left.map(u=>u.name).join(', ')+'. tap if you take it early.':'so far so good! tap here if you slip.';
       }else{
         b.classList.toggle('met',cs&&cs.count?cs.met:done);
         b.querySelector('.box').textContent=done?'[\u2713]':'[ ]';
@@ -588,7 +605,7 @@ function paint(){
     const g=S.goals[b.dataset.g],st=g&&status(g,t);if(!st)return;
     const slip=st.failed,un=st.unlocked&&!slip;
     b.classList.toggle('fail',slip);b.classList.toggle('ok',un);
-    b.querySelector('.s-st').textContent=slip?'\u2717 slipped \u00B7 tap to undo':un?'\u2713 unlocked':'\u00B7 tap if you slip';
+    b.querySelector('.s-st').textContent=slip?'\u2717 took it early \u00B7 tap to undo':un?'\u2713 unlocked':b.classList.contains('solo')?'\u00B7 needs '+st.left.map(u=>u.name).join(', '):'\u00B7 tap if you take it early';
     b.querySelector('.s-meta').textContent=streakText(g);
   });
   const ag=a.goalId&&S.goals[a.goalId];
@@ -644,19 +661,21 @@ const openSheet=h=>{sheetIsDay=false;sheet.innerHTML='<div class="in">'+h+'</div
 const closeSheet=()=>{sheet.hidden=true;sheet.innerHTML='';delete sheet.dataset.kind;delete sheet.dataset.mode;};
 const sheetErr=t=>{const e=sheet.querySelector('.err');if(e)e.textContent=t;};
 
-const KIND_HELP={timer:'start and stop it. tracks minutes toward a daily target.',check:'tap when it is done. no timer.',avoid:'counts as a win every day unless you tap to mark a slip.',limit:'a timer with a cap. stay under it and the day is a win. go over and it counts as a fail.'};
+const KIND_HELP={reward:'something you allow yourself only after other goals are done for the day. name it for when it applies, like "morning internet" or "after work: games + internet". tap it if you take it early.',timer:'start and stop it. tracks minutes toward a daily target.',check:'tap when it is done. no timer.',avoid:'counts as a win every day unless you tap to mark a slip.',limit:'a timer with a cap. stay under it and the day is a win. go over and it counts as a fail.'};
+const NAME_HINT={reward:'e.g. morning internet',avoid:'e.g. no sugar'};
 const MODE_HELP={each:'you need the full target on every selected day.',pool:'minutes add up across the selected days each week (mon\u2013sun). miss one day and make it up on another \u2014 no fail.',count:'no fixed days. reach it on this many days each week (mon\u2013sun), whichever days you like. a day counts when the daily target is met.',set:'on the days you select.'};
 function goalSheet(id){
-  const g=id&&S.goals[id],kind=g?(g.kind||'timer'):'timer';
+  const g=id&&S.goals[id];
   const e=g?(entryFor(g,today())||g.history[g.history.length-1]):{minutes:30,days:[0,1,2,3,4,5,6],times:0};
+  const kind=g?(g.kind==='avoid'&&liveReqs(reqOf(e)).length?'reward':(g.kind||'timer')):'timer';
   const mode=e.times>0?'count':(e.pool?'pool':'each');
   const t0=today(),canMove=!g||g.created>=t0,startVal=g?g.created:t0;
   openSheet(`<h2>${g?'edit goal':'new goal'}</h2>
 <label for="g-name">name</label><input id="g-name" maxlength="60" autocomplete="off" autocapitalize="off" value="${g?esc(g.name):''}">
-${g?'':`<label>type</label><div class="modes"><button class="kopt on" data-act="kindtog" data-k="timer">timer</button><button class="kopt" data-act="kindtog" data-k="check">check off</button><button class="kopt" data-act="kindtog" data-k="avoid">avoid</button><button class="kopt" data-act="kindtog" data-k="limit">limit</button></div><p class="dim small" id="kind-help" style="margin-top:8px">${KIND_HELP.timer}</p>`}
+${g?'':`<label>type</label><div class="modes"><button class="kopt on" data-act="kindtog" data-k="timer">timer</button><button class="kopt" data-act="kindtog" data-k="check">check off</button><button class="kopt" data-act="kindtog" data-k="avoid">avoid</button><button class="kopt" data-act="kindtog" data-k="limit">limit</button><button class="kopt" data-act="kindtog" data-k="reward">reward</button></div><p class="dim small" id="kind-help" style="margin-top:8px">${KIND_HELP.timer}</p>`}
 <div class="only-timer"><label for="g-min" id="min-label">${kind==='limit'?'daily limit, minutes':'daily target, minutes (0 = just track)'}</label><input id="g-min" type="number" inputmode="numeric" min="0" value="${e.minutes}"></div>
 <div class="only-days"><label>days</label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button class="day${e.days.includes(d)?' on':''}" data-act="daytog" data-d="${d}">${DOW[d]}</button>`).join('')}</div></div>
-<div class="only-avoid"><label for="g-until">until</label><select id="g-until"><option value="">all day</option>${goalsList().filter(x=>x.kind!=='avoid'&&x.kind!=='limit'&&(!g||x.id!==g.id)).map(x=>`<option value="${x.id}"${e.until===x.id?' selected':''}>${esc(x.name)} is done</option>`).join('')}</select><p class="small" id="until-days" hidden style="margin-top:8px"></p><p class="dim small" style="margin-top:8px">pick a goal to make this a rule like <i>no internet until read</i>. once that goal is done for the day, this one is a win and can't be slipped.</p></div>
+<div class="only-reward"><label>unlocks after</label><div class="reqs">${goalsList().filter(x=>canGate(x)&&(!g||x.id!==g.id)).map(x=>`<button class="rq${reqOf(e).includes(x.id)?' on':''}" data-act="reqtog" data-g="${x.id}">${esc(x.name)}</button>`).join('')||'<span class="dim small">add a timer or check-off goal first.</span>'}</div><p class="small" id="req-days" hidden style="margin-top:10px"></p><p class="dim small" style="margin-top:8px">pick every goal it needs. it unlocks once they're all done for the day. one reward per time of day works best: <i>morning internet</i> after study + read, <i>after work: games + internet</i> after meditate + mobility.</p></div>
 <div class="no-avoid"><label>how it counts</label>
 <div class="modes mg-timer"><button class="opt${mode==='each'?' on':''}" data-act="modetog" data-m="each">each day</button><button class="opt${mode==='pool'?' on':''}" data-act="modetog" data-m="pool">week total</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x days a week</button></div>
 <div class="modes mg-check"><button class="opt${mode==='count'?'':' on'}" data-act="modetog" data-m="each">set days</button><button class="opt${mode==='count'?' on':''}" data-act="modetog" data-m="count">x times a week</button></div>
@@ -753,13 +772,24 @@ const H={
   editgoal(a){goalSheet(a.dataset.g);},
   note(a){noteSheet(a.dataset.g);},
   daytog(a){a.classList.toggle('on');},
-  untildays(a){const ds=a.dataset.d.split(',').map(Number);sheet.querySelectorAll('.day').forEach(b=>b.classList.toggle('on',ds.includes(+b.dataset.d)));$('#until-days').hidden=true;},
-  untilno(){$('#until-days').hidden=true;},
+  reqtog(a){
+    a.classList.toggle('on');
+    const box=$('#req-days');box.hidden=true;
+    const us=[...sheet.querySelectorAll('.rq.on')].map(b=>S.goals[b.dataset.g]).filter(Boolean);if(!us.length)return;
+    const ud=[...new Set(us.flatMap(u=>{const x=entryFor(u,today())||u.history[u.history.length-1];return x.times>0?[0,1,2,3,4,5,6]:x.days;}))];
+    const cur=[...sheet.querySelectorAll('.day.on')].map(b=>+b.dataset.d);
+    if([...cur].sort().join()===[...ud].sort().join())return;
+    box.innerHTML=`use the same days as <b>${us.map(u=>esc(u.name)).join(' + ')}</b> (${daysLabel(ud)})? &nbsp;<button class="link go" data-act="reqdays" data-d="${ud.join(',')}">yes</button> &nbsp;<button class="link" data-act="reqno">no</button>`;
+    box.hidden=false;
+  },
+  reqdays(a){const ds=a.dataset.d.split(',').map(Number);sheet.querySelectorAll('.day').forEach(b=>b.classList.toggle('on',ds.includes(+b.dataset.d)));$('#req-days').hidden=true;},
+  reqno(){$('#req-days').hidden=true;},
   kindtog(a){
     sheet.querySelectorAll('.kopt').forEach(b=>b.classList.toggle('on',b===a));
     sheet.dataset.kind=a.dataset.k;sheet.dataset.mode='each';
     sheet.querySelectorAll('.mg-timer,.mg-check').forEach(gp=>gp.querySelectorAll('.opt').forEach((b,i)=>b.classList.toggle('on',i===0)));
     $('#kind-help').textContent=KIND_HELP[a.dataset.k];
+    $('#g-name').placeholder=NAME_HINT[a.dataset.k]||'';
     $('#min-label').textContent=a.dataset.k==='limit'?'daily limit, minutes':'daily target, minutes (0 = just track)';
     if(a.dataset.k==='limit'&&(+$('#g-min').value===0||+$('#g-min').value===30))$('#g-min').value=30;
     $('#mode-help').textContent=a.dataset.k==='check'?MODE_HELP.set:MODE_HELP.each;
@@ -836,8 +866,8 @@ const H={
   savegoal(a){
     const name=$('#g-name').value.trim();if(!name)return sheetErr('give it a name');
     const now=Date.now(),t=today();let g=a.dataset.g&&S.goals[a.dataset.g];
-    const kob=sheet.querySelector('.kopt.on');
-    const kind=g?(g.kind||'timer'):(kob?kob.dataset.k:'timer');
+    const ui=sheet.dataset.kind||'timer';                 // 'reward' is stored as an avoid goal with needed goals
+    const kind=g?(g.kind||'timer'):(ui==='reward'?'avoid':ui);
     let minutes=Math.max(0,parseInt($('#g-min').value,10)||0),pool=false,times=0,days=[0,1,2,3,4,5,6];
     const picked=()=>[...sheet.querySelectorAll('.day.on')].map(b=>+b.dataset.d);
     if(kind==='avoid'||kind==='limit'){
@@ -850,8 +880,9 @@ const H={
       else{days=picked();if(!days.length)return sheetErr('pick at least one day');pool=mode==='pool'&&kind==='timer';}
     }
     if(kind==='check'||kind==='avoid')minutes=0;
-    const ue=$('#g-until'),until=kind==='avoid'&&ue&&ue.value&&S.goals[ue.value]?ue.value:'';
-    const ent=f=>({from:f,minutes,days,pool,times,...(until?{until}:{})});
+    const req=ui==='reward'?[...sheet.querySelectorAll('.rq.on')].map(b=>b.dataset.g).filter(x=>S.goals[x]):[];
+    if(ui==='reward'&&!req.length)return sheetErr('pick at least one goal it needs');
+    const ent=f=>({from:f,minutes,days,pool,times,...(req.length?{req}:{})});
     const nEl=$('#g-note'),note=nEl?nEl.value.replace(/\s+$/,''):'';
     const stEl=$('#g-start');let start=t;
     if(stEl){start=stEl.value;if(!ISO.test(start)||start<t)return sheetErr('pick today or a later date');}
@@ -861,7 +892,7 @@ const H={
     }
     else{
       const cur=entryFor(g,t)||{days:[]};
-      const same=cur.minutes===minutes&&!!cur.pool===pool&&(cur.times||0)===times&&(cur.until||'')===until&&[...cur.days].sort().join()===[...days].sort().join();
+      const same=cur.minutes===minutes&&!!cur.pool===pool&&(cur.times||0)===times&&reqOf(cur).slice().sort().join()===req.slice().sort().join()&&[...cur.days].sort().join()===[...days].sort().join();
       g.name=name;setNote(g,note);
       if(!same)g.history=g.history.filter(h=>h.from<t).concat(ent(t));
       g.updatedAt=Math.max(now,g.updatedAt+1);
@@ -919,14 +950,6 @@ document.addEventListener('click',e=>{
   const f=H[a.dataset.act];if(f)f(a);
 });
 document.addEventListener('change',e=>{
-  if(e.target.id==='g-until'){
-    const u=S.goals[e.target.value],box=$('#until-days');box.hidden=true;if(!u)return;
-    const ue=entryFor(u,today())||u.history[u.history.length-1],ud=ue.times>0?[0,1,2,3,4,5,6]:ue.days;
-    const cur=[...sheet.querySelectorAll('.day.on')].map(b=>+b.dataset.d);
-    if([...cur].sort().join()===[...ud].sort().join())return;
-    box.innerHTML=`use the same days as <b>${esc(u.name)}</b> (${daysLabel(ud)})? &nbsp;<button class="link go" data-act="untildays" data-d="${ud.join(',')}">yes</button> &nbsp;<button class="link" data-act="untilno">no</button>`;
-    box.hidden=false;return;
-  }
   if(e.target.id==='keep'){
     const n=Math.min(3650,Math.max(7,parseInt(e.target.value,10)||S.meta.keepDays));e.target.value=n;
     S.meta={keepDays:n,updatedAt:Math.max(Date.now(),S.meta.updatedAt+1)};prune();save();
